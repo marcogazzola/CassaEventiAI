@@ -13,6 +13,13 @@ public class ArchivedEventInfo
     public DateTime Date { get; init; }
 }
 
+public class OpenEventInfo
+{
+    public string Name { get; init; } = string.Empty;
+    public string Path { get; init; } = string.Empty;
+    public DateTime Date { get; init; }
+}
+
 public class BackupInfo
 {
     public string Path { get; init; } = string.Empty;
@@ -113,6 +120,7 @@ public class Operator
 
 public class ReceiptConfig
 {
+    public int Id { get; set; } = 1;
     public string HeaderText { get; set; } = string.Empty;
     public string FooterText { get; set; } = string.Empty;
     public string ExtraFooterText { get; set; } = "Erogazione a sostegno delle attività istituzionali Raccolta fondi occasionale ex. art. 7 D.Lgs. 117/2017";

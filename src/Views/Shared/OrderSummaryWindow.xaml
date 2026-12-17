@@ -4,7 +4,8 @@
         Title="Riepilogo ordine" Height="520" Width="430"
         WindowStartupLocation="CenterOwner"
         Icon="/Resources/cassa.ico"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

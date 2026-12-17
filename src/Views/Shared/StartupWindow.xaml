@@ -16,6 +16,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,24">
@@ -95,14 +96,65 @@
             </StackPanel>
         </Border>
 
-        <!-- Archivio eventi -->
-        <Border Grid.Row="3" Style="{StaticResource Card}">
+        <!-- Eventi non chiusi -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,0,0,12">
             <StackPanel>
-                <TextBlock Text="Riapri evento archiviato" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="Eventi non chiusi" FontSize="13" FontWeight="SemiBold"
                            Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
-                <ListBox ItemsSource="{Binding ArchivedEvents}" MaxHeight="160"
+                <TextBlock Text="Puoi riprendere uno di questi eventi."
+                           FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,0,0,8"
+                           Visibility="{Binding HasOpenEvents, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="Non ci sono altri eventi da riprendere."
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,2,0,4"
+                           Visibility="{Binding HasOpenEvents, Converter={StaticResource InvBoolToVis}}"/>
+                <ListBox ItemsSource="{Binding OpenEvents}" MaxHeight="160"
                          Background="Transparent" BorderThickness="0"
-                         HorizontalContentAlignment="Stretch">
+                         HorizontalContentAlignment="Stretch"
+                         Visibility="{Binding HasOpenEvents, Converter={StaticResource BoolToVis}}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource BgSecondaryBrush}"
+                                    CornerRadius="6" Padding="10,7" Margin="0,2">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding Date, StringFormat='Ultima modifica: {0:dd/MM/yyyy HH:mm}'}"
+                                                   FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Riprendi"
+                                            Style="{StaticResource PrimaryButton}" Padding="10,5"
+                                            Command="{Binding DataContext.ResumeOpenEventCommand,
+                                                RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </Border>
+
+        <!-- Eventi chiusi -->
+        <Border Grid.Row="4" Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Text="Eventi chiusi" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                <TextBlock Text="Seleziona un evento per riaprirlo."
+                           FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,0,0,8"
+                           Visibility="{Binding HasArchivedEvents, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="Non ci sono eventi chiusi da riaprire."
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,2,0,4"
+                           Visibility="{Binding HasArchivedEvents, Converter={StaticResource InvBoolToVis}}"/>
+                <ListBox ItemsSource="{Binding ArchivedEvents}" MaxHeight="200"
+                         Background="Transparent" BorderThickness="0"
+                         HorizontalContentAlignment="Stretch"
+                         Visibility="{Binding HasArchivedEvents, Converter={StaticResource BoolToVis}}">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border Background="{StaticResource BgSecondaryBrush}"
@@ -112,7 +164,7 @@
                                     <StackPanel >
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
                                                    Foreground="{StaticResource TextPrimaryBrush}"/>
-                                        <TextBlock Text="{Binding Date, StringFormat='{}{0:dd/MM/yyyy}'}"
+                                        <TextBlock Text="{Binding Date, StringFormat='Chiuso il {0:dd/MM/yyyy HH:mm}'}"
                                                    FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="Riapri"

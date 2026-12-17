@@ -1,163 +1,214 @@
+using CassaEventiAI.Data;
 using CassaEventiAI.Models;
+using Microsoft.EntityFrameworkCore;
+using System.IO;
+using System.Text.Json;
 
 namespace CassaEventiAI.Services;
 
-public class ProductService(ConfigService config)
+public class ProductService(EventService events)
 {
-    private List<Product>? _products;
-    private List<Department>? _departments;
-    private static readonly object _stockLock = new();
+    private static readonly object CatalogLock = new();
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+
+    private CassaDbContext OpenCatalog()
+    {
+        // Il contesto separato evita di interferire con le vendite tracciate dal contesto dell'evento.
+        _ = events.Db;
+        return new CassaDbContext(App.CurrentSettings.ActiveDbPath);
+    }
 
     public List<Product> GetProducts(bool activeOnly = true)
     {
-        _products = config.LoadProducts();
-        return activeOnly ? _products.Where(p => p.IsActive).OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToList()
-                          : _products.OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToList();
+        using var db = OpenCatalog();
+        var query = db.Products.AsNoTracking();
+        if (activeOnly) query = query.Where(p => p.IsActive);
+        return query.OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToList();
     }
 
     public List<Department> GetDepartments(bool activeOnly = true)
     {
-        _departments = config.LoadDepartments();
-        return activeOnly ? _departments.Where(d => d.IsActive).OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ToList()
-                          : _departments.OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ToList();
+        using var db = OpenCatalog();
+        var query = db.Departments.AsNoTracking();
+        if (activeOnly) query = query.Where(d => d.IsActive);
+        return query.OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ToList();
     }
 
-    public void SaveProduct(Product p)
+    public void SaveProduct(Product product)
     {
-        var list = config.LoadProducts();
-        var existing = list.FirstOrDefault(x => x.Id == p.Id);
-        if (existing != null) list[list.IndexOf(existing)] = p;
-        else { p.Id = list.Count > 0 ? list.Max(x => x.Id) + 1 : 1; list.Add(p); }
-        config.SaveProducts(list);
-        _products = null;
+        lock (CatalogLock)
+        {
+            using var db = OpenCatalog();
+            var existing = db.Products.Find(product.Id);
+            if (existing == null)
+            {
+                product.Id = 0;
+                db.Products.Add(product);
+            }
+            else db.Entry(existing).CurrentValues.SetValues(product);
+            db.SaveChanges();
+        }
     }
 
     public void DeleteProduct(int id)
     {
-        var list = config.LoadProducts();
-        list.RemoveAll(p => p.Id == id);
-        config.SaveProducts(list);
-        _products = null;
+        lock (CatalogLock)
+        {
+            using var db = OpenCatalog();
+            var product = db.Products.Find(id);
+            if (product != null) { db.Products.Remove(product); db.SaveChanges(); }
+        }
     }
 
-    public void SaveDepartment(Department d)
+    public void SaveDepartment(Department department)
     {
-        var list = config.LoadDepartments();
-        var existing = list.FirstOrDefault(x => x.Id == d.Id);
-        if (existing != null) list[list.IndexOf(existing)] = d;
-        else { d.Id = list.Count > 0 ? list.Max(x => x.Id) + 1 : 1; list.Add(d); }
-        config.SaveDepartments(list);
-        _departments = null;
+        lock (CatalogLock)
+        {
+            using var db = OpenCatalog();
+            var existing = db.Departments.Find(department.Id);
+            if (existing == null)
+            {
+                department.Id = 0;
+                db.Departments.Add(department);
+            }
+            else db.Entry(existing).CurrentValues.SetValues(department);
+            db.SaveChanges();
+        }
     }
 
     public void DeleteDepartment(int id)
     {
-        var list = config.LoadDepartments();
-        list.RemoveAll(d => d.Id == id);
-        config.SaveDepartments(list);
-        _departments = null;
+        lock (CatalogLock)
+        {
+            using var db = OpenCatalog();
+            var department = db.Departments.Find(id);
+            if (department != null) { db.Departments.Remove(department); db.SaveChanges(); }
+        }
     }
 
     public bool TryReserveStock(IEnumerable<(int ProductId, int Quantity)> items, out string? error)
     {
-        lock (_stockLock)
+        lock (CatalogLock)
         {
-            var list = config.LoadProducts();
-            foreach (var (productId, quantity) in items)
+            using var db = OpenCatalog();
+            var quantities = items.Where(x => x.Quantity > 0).GroupBy(x => x.ProductId)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+            var products = db.Products.Where(p => quantities.Keys.Contains(p.Id)).ToList();
+            foreach (var product in products.Where(p => p.TrackStock))
             {
-                var product = list.FirstOrDefault(x => x.Id == productId);
-                if (product == null || !product.TrackStock)
-                    continue;
-                if (quantity <= 0)
-                    continue;
-                if (product.StockQty < quantity)
+                if (product.StockQty < quantities[product.Id])
                 {
                     error = $"Stock insufficiente per '{product.Name}'. Disponibili: {product.StockQty}.";
                     return false;
                 }
             }
-
-            foreach (var (productId, quantity) in items)
-            {
-                var product = list.FirstOrDefault(x => x.Id == productId);
-                if (product == null || !product.TrackStock)
-                    continue;
-                if (quantity <= 0)
-                    continue;
-                product.StockQty -= quantity;
-            }
-            config.SaveProducts(list);
+            foreach (var product in products.Where(p => p.TrackStock))
+                product.StockQty -= quantities[product.Id];
+            db.SaveChanges();
             error = null;
-            _products = null;
             return true;
         }
     }
 
     public void RestoreStock(IEnumerable<(int ProductId, int Quantity)> items)
     {
-        lock (_stockLock)
+        lock (CatalogLock)
         {
-            var list = config.LoadProducts();
-            foreach (var (productId, quantity) in items)
-            {
-                if (quantity <= 0)
-                    continue;
-                var product = list.FirstOrDefault(x => x.Id == productId);
-                if (product == null || !product.TrackStock)
-                    continue;
-                product.StockQty += quantity;
-            }
-            config.SaveProducts(list);
-            _products = null;
+            using var db = OpenCatalog();
+            var quantities = items.Where(x => x.Quantity > 0).GroupBy(x => x.ProductId)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+            var products = db.Products.Where(p => p.TrackStock && quantities.Keys.Contains(p.Id)).ToList();
+            foreach (var product in products) product.StockQty += quantities[product.Id];
+            db.SaveChanges();
         }
     }
 
     public bool CanAddToCart(int productId, int requestedQty)
     {
-        var list = config.LoadProducts();
-        var product = list.FirstOrDefault(x => x.Id == productId);
-        if (product == null || !product.TrackStock)
-            return true;
-        return requestedQty <= product.StockQty;
+        var product = GetProductById(productId);
+        return product == null || !product.TrackStock || requestedQty <= product.StockQty;
     }
 
     public string? GetDepartmentColor(int departmentId)
-    {
-        var departments = _departments ?? config.LoadDepartments();
-        return departments.FirstOrDefault(d => d.Id == departmentId)?.Color;
-    }
+        => GetDepartments(false).FirstOrDefault(d => d.Id == departmentId)?.Color;
 
     public List<ProductGroup> GetProductGroupsByDepartment(bool activeOnly = true)
     {
         var departments = GetDepartments(activeOnly);
         var products = GetProducts(activeOnly);
-        return departments
-            .Select(d => new ProductGroup
-            {
-                DepartmentId = d.Id,
-                DepartmentName = d.Name,
-                DepartmentColor = string.IsNullOrWhiteSpace(d.Color) ? "#378ADD" : d.Color,
-                Products = products.Where(p => p.DepartmentId == d.Id).OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToList()
-            })
-            .Where(g => g.Products.Count > 0)
-            .ToList();
+        return departments.Select(d => new ProductGroup
+        {
+            DepartmentId = d.Id,
+            DepartmentName = d.Name,
+            DepartmentColor = string.IsNullOrWhiteSpace(d.Color) ? "#378ADD" : d.Color,
+            Products = products.Where(p => p.DepartmentId == d.Id).OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToList()
+        }).Where(g => g.Products.Count > 0).ToList();
     }
 
     public Product? GetProductById(int productId)
     {
-        var list = config.LoadProducts();
-        return list.FirstOrDefault(p => p.Id == productId);
+        using var db = OpenCatalog();
+        return db.Products.AsNoTracking().FirstOrDefault(p => p.Id == productId);
     }
 
-    public Dictionary<int, Product> GetProductMap()
-    {
-        return config.LoadProducts().ToDictionary(p => p.Id, p => p);
-    }
+    public Dictionary<int, Product> GetProductMap() => GetProducts(false).ToDictionary(p => p.Id);
 
     public bool DecrementStock(int productId, int qty)
+        => qty <= 0 || TryReserveStock([(productId, qty)], out _);
+
+    public void ExportCatalog(string path)
     {
-        if (qty <= 0)
-            return true;
-        return TryReserveStock([(productId, qty)], out _);
+        lock (CatalogLock)
+        {
+            var catalog = new CatalogTransfer { Departments = GetDepartments(false), Products = GetProducts(false) };
+            File.WriteAllText(path, JsonSerializer.Serialize(catalog, JsonOptions));
+        }
+    }
+
+    public void ImportCatalog(string path)
+    {
+        var catalog = JsonSerializer.Deserialize<CatalogTransfer>(File.ReadAllText(path), JsonOptions)
+            ?? throw new InvalidDataException("Il file JSON non contiene un catalogo valido.");
+        ImportCatalog(catalog);
+    }
+
+    public void ImportLegacyCatalog(string departmentsPath, string productsPath)
+    {
+        var catalog = new CatalogTransfer
+        {
+            Departments = JsonSerializer.Deserialize<List<Department>>(File.ReadAllText(departmentsPath), JsonOptions),
+            Products = JsonSerializer.Deserialize<List<Product>>(File.ReadAllText(productsPath), JsonOptions)
+        };
+        ImportCatalog(catalog);
+    }
+
+    private void ImportCatalog(CatalogTransfer catalog)
+    {
+        if (catalog.Departments == null || catalog.Products == null)
+            throw new InvalidDataException("Il file deve contenere gli elenchi Departments e Products.");
+        if (catalog.Departments.Any(d => d == null || d.Id <= 0 || string.IsNullOrWhiteSpace(d.Name) || string.IsNullOrWhiteSpace(d.Color)) ||
+            catalog.Departments.Select(d => d.Id).Distinct().Count() != catalog.Departments.Count)
+            throw new InvalidDataException("I reparti devono avere ID positivi e univoci, nome e colore.");
+        if (catalog.Products.Any(p => p == null || p.Id <= 0 || p.DepartmentId <= 0 || string.IsNullOrWhiteSpace(p.Name) || p.Price < 0) ||
+            catalog.Products.Select(p => p.Id).Distinct().Count() != catalog.Products.Count)
+            throw new InvalidDataException("Gli articoli devono avere ID positivi e univoci, nome, reparto e prezzo validi.");
+
+        lock (CatalogLock)
+        {
+            using var db = OpenCatalog();
+            using var transaction = db.Database.BeginTransaction();
+            db.Products.ExecuteDelete();
+            db.Departments.ExecuteDelete();
+            db.Departments.AddRange(catalog.Departments);
+            db.Products.AddRange(catalog.Products);
+            db.SaveChanges();
+            transaction.Commit();
+        }
+    }
+
+    private sealed class CatalogTransfer
+    {
+        public List<Department>? Departments { get; set; }
+        public List<Product>? Products { get; set; }
     }
 }

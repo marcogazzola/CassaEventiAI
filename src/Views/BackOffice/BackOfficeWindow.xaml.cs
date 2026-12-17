@@ -23,6 +23,7 @@ public partial class BackOfficeWindow : Window
     }
 
     public bool ShouldNavigateToStartup { get; private set; }
+    public bool CatalogReplaced => _vm.CatalogReplaced;
 
     private void OnNavigateToStartup()
     {

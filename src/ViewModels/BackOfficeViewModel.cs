@@ -3,29 +3,33 @@ using CommunityToolkit.Mvvm.Input;
 using CassaEventiAI.Models;
 using CassaEventiAI.Services;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 
 namespace CassaEventiAI.ViewModels;
 
 public partial class BackOfficeViewModel : BaseViewModel
 {
     private readonly EventService _events;
+    private readonly AuthService _auth;
     private readonly ConfigService _config;
     private readonly BackupService _backup;
     private readonly UsbService _usb;
     private readonly PrintingService _printing;
+    private readonly ProductService _productService;
+    private readonly ReceiptConfigService _receiptConfig;
 
     public DepartmentsViewModel Departments { get; }
     public ProductsViewModel Products { get; }
     public OperatorsViewModel Operators { get; }
 
     public BackOfficeViewModel(
-        EventService events, ConfigService config, BackupService backup,
-        UsbService usb, PrintingService printing,
+        EventService events, ConfigService config, BackupService backup, AuthService auth,
+        UsbService usb, PrintingService printing, ProductService productService, ReceiptConfigService receiptConfig,
         DepartmentsViewModel departments, ProductsViewModel products,
         OperatorsViewModel operators)
     {
-        _events = events; _config = config; _backup = backup;
-        _usb = usb; _printing = printing;
+        _events = events; _config = config; _backup = backup; _auth = auth;
+        _usb = usb; _printing = printing; _productService = productService; _receiptConfig = receiptConfig;
         Departments = departments; Products = products;
         Operators = operators;
 
@@ -48,6 +52,9 @@ public partial class BackOfficeViewModel : BaseViewModel
     [ObservableProperty] private string _newEventName = string.Empty;
     [ObservableProperty] private ObservableCollection<BackupInfo> _backups = [];
     [ObservableProperty] private bool _hasBackups;
+
+    public bool IsAdmin => _auth.IsAdmin;
+    public bool CatalogReplaced { get; private set; }
 
     private void LoadEventInfo()
     {
@@ -74,6 +81,24 @@ public partial class BackOfficeViewModel : BaseViewModel
         if (!Confirm("Chiudere e archiviare l'evento corrente?\nIl database verrà rinominato e spostato nell'archivio.")) return;
         _events.CloseAndArchive();
         EventArchived?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenBackupFolder()
+    {
+        if (!_auth.IsAdmin) return;
+
+        try
+        {
+            var backupFolder = _config.GetBackupsFolder();
+            var folder = System.IO.Directory.GetParent(backupFolder)?.FullName ?? backupFolder;
+            System.IO.Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Impossibile aprire la cartella principale dei dati.\n\n{ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -154,7 +179,7 @@ public partial class BackOfficeViewModel : BaseViewModel
 
     private void LoadReceiptConfig()
     {
-        var c = _config.LoadReceiptConfig();
+        var c = _receiptConfig.Load();
         ReceiptHeader = c.HeaderText; ReceiptFooter = c.FooterText;
         ExtraFooterText = c.ExtraFooterText;
         ExtraFooterEnabled = c.ExtraFooterEnabled;
@@ -167,18 +192,17 @@ public partial class BackOfficeViewModel : BaseViewModel
     [RelayCommand]
     private void SaveReceiptConfig()
     {
-        _config.SaveReceiptConfig(new ReceiptConfig
-        {
-            HeaderText = ReceiptHeader,
-            FooterText = ReceiptFooter,
-            ExtraFooterText = ExtraFooterText,
-            ExtraFooterEnabled = ExtraFooterEnabled,
-            ExtraFooterOnlyFirst = ExtraFooterOnlyFirst,
-            PrintFiscalReceipt = PrintFiscalReceipt,
-            PrintOperator = PrintOperator,
-            PrintPrices = PrintPrices,
-            PrintDepartmentSubtotals = PrintDeptSubtotals
-        });
+        var config = _receiptConfig.Load();
+        config.HeaderText = ReceiptHeader;
+        config.FooterText = ReceiptFooter;
+        config.ExtraFooterText = ExtraFooterText;
+        config.ExtraFooterEnabled = ExtraFooterEnabled;
+        config.ExtraFooterOnlyFirst = ExtraFooterOnlyFirst;
+        config.PrintFiscalReceipt = PrintFiscalReceipt;
+        config.PrintOperator = PrintOperator;
+        config.PrintPrices = PrintPrices;
+        config.PrintDepartmentSubtotals = PrintDeptSubtotals;
+        _receiptConfig.Save(config);
         StatusMessage = "Configurazione scontrino salvata.";
     }
 
@@ -197,6 +221,76 @@ public partial class BackOfficeViewModel : BaseViewModel
         StatusMessage = $"Backup: {System.IO.Path.GetFileName(p)}";
     }
 
+    // ── Catalog import/export ─────────────────────────────────────────────
+
+    [RelayCommand]
+    private void ExportCatalog()
+    {
+        if (!_auth.IsAdmin) return;
+
+        try
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Esporta catalogo",
+                Filter = "File JSON (*.json)|*.json",
+                DefaultExt = ".json",
+                FileName = "catalogo.json"
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            _productService.ExportCatalog(dialog.FileName);
+            StatusMessage = "Catalogo esportato.";
+            System.Windows.MessageBox.Show("Catalogo esportato correttamente.", "Esportazione catalogo",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Impossibile esportare il catalogo.\n\n{ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void ImportCatalog()
+    {
+        if (!_auth.IsAdmin) return;
+
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Importa catalogo",
+                Filter = "File JSON (*.json)|*.json",
+                DefaultExt = ".json"
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            var confirmation = System.Windows.MessageBox.Show(
+                "L'importazione sostituirà tutti i reparti e gli articoli dell'evento corrente, incluse le quantità di stock, e svuoterà il carrello. Le modifiche non salvate saranno annullate.\n\nGli ID degli articoli importati vengono mantenuti: verifica che corrispondano a quelli delle vendite esistenti, per evitare errori nello stock in caso di storno.\n\nContinuare?",
+                "Conferma importazione catalogo", System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No);
+            if (confirmation != System.Windows.MessageBoxResult.Yes) return;
+
+            _productService.ImportCatalog(dialog.FileName);
+            CatalogReplaced = true;
+            Departments.CancelCommand.Execute(null);
+            Products.CancelCommand.Execute(null);
+            Departments.Selected = null;
+            Products.Selected = null;
+            Products.EditSelectedDept = null;
+            Products.FilterDept = null;
+            Departments.Load();
+            Products.Load();
+            StatusMessage = "Catalogo importato.";
+            System.Windows.MessageBox.Show("Catalogo importato correttamente.", "Importazione catalogo",
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Impossibile importare il catalogo.\n\n{ex.Message}");
+        }
+    }
+
     [RelayCommand]
     private void BackupToUsb()
     {
@@ -213,8 +307,15 @@ public partial class BackOfficeViewModel : BaseViewModel
     {
         var d = _usb.GetFirstUsb();
         if (d == null) { ShowError("Nessuna chiavetta USB trovata."); return; }
-        _config.ExportToUsb(d.RootDirectory.FullName);
-        StatusMessage = $"Configurazione esportata su {d.Name}.";
+        try
+        {
+            _config.ExportToUsb(d.RootDirectory.FullName);
+            var folder = System.IO.Path.Combine(d.RootDirectory.FullName, "CassaEventiAIConfig");
+            _productService.ExportCatalog(System.IO.Path.Combine(folder, "catalogo.json"));
+            _receiptConfig.ExportJson(System.IO.Path.Combine(folder, "receipt_config.json"));
+            StatusMessage = $"Configurazione e catalogo esportati su {d.Name}.";
+        }
+        catch (Exception ex) { ShowError($"Impossibile esportare la configurazione.\n\n{ex.Message}"); }
     }
 
     [RelayCommand]
@@ -222,9 +323,33 @@ public partial class BackOfficeViewModel : BaseViewModel
     {
         var d = _usb.GetFirstUsb();
         if (d == null) { ShowError("Nessuna chiavetta USB trovata."); return; }
-        if (!Confirm("Sovrascrivere la configurazione corrente con quella della chiavetta?")) return;
-        _config.ImportFromUsb(d.RootDirectory.FullName);
-        Departments.Load(); Products.Load();
-        StatusMessage = "Configurazione importata.";
+        if (!Confirm("Sovrascrivere la configurazione corrente, incluse le impostazioni scontrino, e l'eventuale catalogo dell'evento con quelli della chiavetta? Se il catalogo viene sostituito, il carrello sarà svuotato. Gli ID degli articoli devono corrispondere a quelli delle vendite esistenti per evitare errori nello stock in caso di storno.")) return;
+        try
+        {
+            var folder = System.IO.Path.Combine(d.RootDirectory.FullName, "CassaEventiAIConfig");
+            var catalog = System.IO.Path.Combine(folder, "catalogo.json");
+            var departments = System.IO.Path.Combine(folder, "departments.json");
+            var products = System.IO.Path.Combine(folder, "products.json");
+            if (System.IO.File.Exists(catalog))
+            {
+                _productService.ImportCatalog(catalog);
+                CatalogReplaced = true;
+            }
+            else if (System.IO.File.Exists(departments) && System.IO.File.Exists(products))
+            {
+                _productService.ImportLegacyCatalog(departments, products);
+                CatalogReplaced = true;
+            }
+            else if (System.IO.File.Exists(departments) || System.IO.File.Exists(products))
+                throw new InvalidOperationException("La chiavetta deve contenere entrambi i file legacy di reparti e articoli.");
+            var receipt = System.IO.Path.Combine(folder, "receipt_config.json");
+            if (System.IO.File.Exists(receipt)) _receiptConfig.ImportJson(receipt);
+            _config.ImportFromUsb(d.RootDirectory.FullName);
+            Departments.CancelCommand.Execute(null); Products.CancelCommand.Execute(null);
+            Departments.Load(); Products.FilterDept = null; Products.Load();
+            LoadReceiptConfig();
+            StatusMessage = "Configurazione importata.";
+        }
+        catch (Exception ex) { ShowError($"Impossibile importare la configurazione.\n\n{ex.Message}"); }
     }
 }

@@ -127,7 +127,7 @@ Tab **Stampa**:
 
 Tab **Operatori**: username, display name, ruolo (`admin`/`cashier`), stato attivo.
 
-Tab **Evento/Backup**: gestione evento attivo, backup manuale/automatico.
+Tab **Evento/Backup**: gestione evento attivo, backup manuale/automatico e importazione/esportazione JSON del catalogo completo (reparti, articoli e stock). L'importazione sostituisce il catalogo dell'evento corrente dopo conferma.
 
 ### Reportistica (finestra dedicata)
 
@@ -179,16 +179,13 @@ Tab **Evento/Backup**: gestione evento attivo, backup manuale/automatico.
 
 ### Configurazioni JSON
 
-Posizione: `%APPDATA%\CassaEventiAI\Data\`
+Posizione: `%APPDATA%\CassaEventiAI\Config\` (eccetto le impostazioni applicative nella cartella principale `%APPDATA%\CassaEventiAI\`).
 
 | File | Contenuto |
 |---|---|
 | `app_settings.json` | Impostazioni applicative (evento attivo, stampante, backup, footer totals, ecc.) |
-| `departments.json` | Reparti (`PrintSeparateReceipt`, colore, ordine, attivo) |
-| `products.json` | Articoli (prezzo, reparto, stock) |
 | `payment_methods.json` | Metodi di pagamento |
 | `operators.json` | Operatori e ruoli |
-| `receipt_config.json` | Configurazione intestazione/piè di pagina e opzioni scontrino |
 
 ### Database SQLite evento
 
@@ -201,6 +198,15 @@ Tabelle principali:
 - `Sales`
 - `SaleItems`
 - `OperatorShifts`
+- `Departments`
+- `Products`
+- `ReceiptConfigs`
+
+Reparti, articoli e quantità sono indipendenti per ogni evento e inclusi nei backup del database. I nuovi eventi iniziano con un catalogo vuoto: è possibile copiarlo da un altro evento usando **Esporta catalogo JSON** e **Importa catalogo JSON** nel tab **Evento/Backup**. Il file contiene due elenchi, `Departments` e `Products`, con gli ID e tutti i rispettivi campi, incluso lo stock.
+
+All'apertura di un database creato da una versione precedente, le tabelle catalogo vengono create automaticamente e inizializzate una sola volta con gli eventuali file legacy `Config\departments.json` e `Config\products.json`, senza cancellarli. Gli eventi precedenti condividevano questi file: la migrazione copia il loro contenuto corrente, non ricostruisce cataloghi storici. Anche l'importazione USB supporta questi due file legacy oppure il nuovo file `catalogo.json`.
+
+La configurazione scontrino è salvata nel database dell'evento ed è inclusa nei backup. Alla prima apertura di un evento creato con una versione precedente viene inizializzata dalla configurazione globale legacy `Config\receipt_config.json`, se presente; i nuovi eventi usano le impostazioni predefinite. L'importazione e l'esportazione della configurazione su USB continuano a usare `receipt_config.json` per trasferire le impostazioni dell'evento corrente.
 
 ## Flusso operativo sintetico
 
@@ -217,14 +223,15 @@ Tabelle principali:
 
 | Package | Versione |
 |---|---|
-| Microsoft.EntityFrameworkCore.Sqlite | 10.0.9 |
-| Microsoft.EntityFrameworkCore.Design | 10.0.9 |
+| Microsoft.EntityFrameworkCore.Sqlite | 10.0.16 |
+| Microsoft.EntityFrameworkCore.Design | 10.0.16 |
 | CommunityToolkit.Mvvm | 8.4.2 |
-| Microsoft.Extensions.DependencyInjection | 10.0.9 |
-| Microsoft.Extensions.Logging | 10.0.9 |
-| ClosedXML | 0.105.0 |
+| Microsoft.Extensions.DependencyInjection | 11.0.1 |
+| Microsoft.Extensions.Logging | 11.0.1 |
+| ClosedXML | 0.105.1 |
 | BCrypt.Net-Next | 4.2.1 |
-| CsvHelper | 33.1.0 |
+| CsvHelper | 34.1.0 |
+| SQLitePCLRaw.lib.e_sqlite3 | 3.53.3 |
 
 ## Note operative
 

@@ -506,12 +506,36 @@
                         <TextBlock Text="Backup e chiavetta USB" FontSize="14" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10"/>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,14">
-                            <WrapPanel>
-                                <Button Content="Backup ora" Style="{StaticResource PrimaryButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding RunManualBackupCommand}"/>
-                                <Button Content="Backup su USB" Style="{StaticResource PrimaryButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding BackupToUsbCommand}"/>
-                                <Button Content="Esporta config USB" Style="{StaticResource SuccessButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding ExportConfigToUsbCommand}"/>
-                                <Button Content="Importa config USB" Style="{StaticResource WarnButton}" Padding="12,7" Command="{Binding ImportConfigFromUsbCommand}"/>
-                            </WrapPanel>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button Content="Backup ora" Style="{StaticResource PrimaryButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding RunManualBackupCommand}"/>
+                                    <Button Content="Backup su USB" Style="{StaticResource PrimaryButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding BackupToUsbCommand}"/>
+                                    <Button Content="Esporta config USB" Style="{StaticResource SuccessButton}" Padding="12,7" Margin="0,0,8,0" Command="{Binding ExportConfigToUsbCommand}"/>
+                                    <Button Content="Importa config USB" Style="{StaticResource WarnButton}" Padding="12,7" Command="{Binding ImportConfigFromUsbCommand}"/>
+                                </WrapPanel>
+                                <Button Content="Apri cartella principale dei dati"
+                                        Style="{StaticResource SuccessButton}" Padding="14,8" Margin="0,12,0,0"
+                                        HorizontalAlignment="Left" FontWeight="SemiBold"
+                                        Command="{Binding OpenBackupFolderCommand}"
+                                        Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="Catalogo reparti e articoli (JSON)" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10"
+                                   Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,14"
+                                Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Esporta o importa insieme reparti, articoli e disponibilità di stock. L'importazione sostituisce il catalogo dell'evento corrente."
+                                           TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                <WrapPanel>
+                                    <Button Content="Esporta catalogo JSON" Style="{StaticResource SuccessButton}"
+                                            Padding="12,7" Margin="0,0,8,0" Command="{Binding ExportCatalogCommand}"/>
+                                    <Button Content="Importa catalogo JSON" Style="{StaticResource WarnButton}"
+                                            Padding="12,7" Command="{Binding ImportCatalogCommand}"/>
+                                </WrapPanel>
+                            </StackPanel>
                         </Border>
 
                         <TextBlock Text="Backup automatico" FontSize="14" FontWeight="SemiBold"

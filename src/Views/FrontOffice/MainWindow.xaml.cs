@@ -82,6 +82,8 @@ public partial class MainWindow : Window
                 Close();
                 return;
             }
+            if (bo.CatalogReplaced)
+                _vm.ClearCart();
             _vm.ReloadProductsCommand.Execute(null);
         }
         catch (Exception ex)

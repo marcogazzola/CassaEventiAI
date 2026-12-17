@@ -59,7 +59,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Style="{StaticResource Card}" Margin="5" Padding="12"  >
+                            <Border Style="{StaticResource Card}" Margin="5" Padding="8">
                                 <StackPanel>
                                     <Border CornerRadius="8" Padding="8,4" Margin="0,0,0,8"
                                             Background="{Binding DepartmentColor, Converter={StaticResource HexBrush}, ConverterParameter=#378ADD}">
@@ -74,7 +74,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Width="110" Height="76" Margin="4" Style="{StaticResource ProductButton}"
+                                                <Button Width="110" Height="88" Margin="4" Padding="3,4" Style="{StaticResource ProductButton}"
                                                         Command="{Binding DataContext.AddProductCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         CommandParameter="{Binding}"
                                                         Tag="{Binding DataContext.DepartmentColor, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -82,14 +82,14 @@
                                                         BorderBrush="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource HexBrush}, ConverterParameter=#4B5563}"
                                                         Foreground="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource HexForeground}, ConverterParameter=#1F2937}">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
                                                                    TextWrapping="Wrap" TextAlignment="Center"
                                                                    Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}, Converter={StaticResource HexForeground}, ConverterParameter=#1F2937}"/>
                                                         <TextBlock Text="{Binding Price, Converter={StaticResource Euro}}"
-                                                                   FontSize="12" TextAlignment="Center" Margin="0,3,0,0"
+                                                                   FontSize="14" TextAlignment="Center" Margin="0,3,0,0"
                                                                    Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}, Converter={StaticResource HexForeground}, ConverterParameter=#1F2937}"/>
                                                         <TextBlock Text="{Binding StockQty, StringFormat='Stock: {0}'}"
-                                                                   FontSize="9" TextAlignment="Center" Margin="0,2,0,0"
+                                                                   FontSize="11" TextAlignment="Center" Margin="0,2,0,0"
                                                                    Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}, Converter={StaticResource HexForeground}, ConverterParameter=#1F2937}"
                                                                    Visibility="{Binding TrackStock, Converter={StaticResource BoolToVis}}"/>
                                                     </StackPanel>
@@ -214,9 +214,26 @@
                             </Grid>
                         </Border>
 
-                        <Border CornerRadius="8"
-                                Padding="0" Margin="0,0,0,8">
-                            <ItemsControl ItemsSource="{Binding PaymentMethods}" Margin="0,0,0,0">
+                        <StackPanel Margin="0,0,0,8">
+                            <TextBlock Text="Metodo di pagamento" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="2,0,0,5"/>
+                            <TextBlock Text="Nessun metodo attivo. Contatta un amministratore."
+                                       TextWrapping="Wrap" FontSize="11" Margin="2,0,2,4"
+                                       Foreground="{StaticResource AccentRedBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PaymentMethods.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding PaymentMethods}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <UniformGrid Columns="3"/>
@@ -224,7 +241,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Height="32" Margin="2,0" FontSize="12"
+                                        <Button Height="32" Margin="2,2" Padding="4,5" FontSize="12"
                                             Command="{Binding DataContext.SelectPaymentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}">
                                             <Button.Tag>
@@ -245,12 +262,15 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Button.Style>
-                                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" TextAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
+                                                       ToolTip="{Binding Label}"/>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </Border>
+                            </ScrollViewer>
+                        </StackPanel>
 
                         <Border Background="{StaticResource BgSecondaryBrush}" CornerRadius="8"
                                 Padding="10,8" Margin="0,0,0,8"

@@ -21,16 +21,22 @@ public partial class StartupViewModel : BaseViewModel
         HasActiveEvent = !string.IsNullOrEmpty(App.CurrentSettings.ActiveDbPath)
                          && File.Exists(App.CurrentSettings.ActiveDbPath);
         ActiveEventName = App.CurrentSettings.ActiveEventName;
+        OpenEvents = new(_events.GetOpenEvents());
+        HasOpenEvents = OpenEvents.Count > 0;
         ArchivedEvents = new(_events.GetArchivedEvents());
+        HasArchivedEvents = ArchivedEvents.Count > 0;
         IsFirstRun = _auth.GetAllOperators().Count == 0;
     }
 
     public string AppVersion => UpdateService.CurrentVersionString;
 
     [ObservableProperty] private bool _hasActiveEvent;
+    [ObservableProperty] private bool _hasOpenEvents;
+    [ObservableProperty] private bool _hasArchivedEvents;
     [ObservableProperty] private bool _isFirstRun;
     [ObservableProperty] private string _activeEventName = string.Empty;
     [ObservableProperty] private string _newEventName = string.Empty;
+    [ObservableProperty] private ObservableCollection<OpenEventInfo> _openEvents = [];
     [ObservableProperty] private ObservableCollection<ArchivedEventInfo> _archivedEvents = [];
     [ObservableProperty] private string _updateStatusText = string.Empty;
     [ObservableProperty] private bool _updateAvailable;
@@ -94,7 +100,28 @@ public partial class StartupViewModel : BaseViewModel
     [RelayCommand]
     private void OpenArchived(ArchivedEventInfo ev)
     {
-        _events.ReopenArchivedEvent(ev);
-        ProceedToLogin?.Invoke();
+        try
+        {
+            _events.ReopenArchivedEvent(ev);
+            ProceedToLogin?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Impossibile riaprire l'evento '{ev.Name}'.\n\n{ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void ResumeOpenEvent(OpenEventInfo ev)
+    {
+        try
+        {
+            _events.OpenEvent(ev.Name, ev.Path);
+            ProceedToLogin?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Impossibile riprendere l'evento '{ev.Name}'.\n\n{ex.Message}");
+        }
     }
 }

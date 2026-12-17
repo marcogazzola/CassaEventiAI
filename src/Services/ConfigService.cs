@@ -106,14 +106,11 @@ public class ConfigService
 
     // ── Receipt Config ────────────────────────────────────────────────────
 
-    public ReceiptConfig LoadReceiptConfig()
+    public ReceiptConfig LoadLegacyReceiptConfig()
     {
         if (!File.Exists(ReceiptFile)) return new ReceiptConfig();
         return JsonSerializer.Deserialize<ReceiptConfig>(File.ReadAllText(ReceiptFile)) ?? new();
     }
-
-    public void SaveReceiptConfig(ReceiptConfig cfg)
-        => File.WriteAllText(ReceiptFile, JsonSerializer.Serialize(cfg, _json));
 
     // ── USB Export/Import ─────────────────────────────────────────────────
 
@@ -122,7 +119,8 @@ public class ConfigService
         var dest = Path.Combine(usbPath, "CassaEventiAIConfig");
         Directory.CreateDirectory(dest);
         foreach (var f in Directory.GetFiles(DataFolder, "*.json"))
-            File.Copy(f, Path.Combine(dest, Path.GetFileName(f)), overwrite: true);
+            if (!IsCatalogFile(f))
+                File.Copy(f, Path.Combine(dest, Path.GetFileName(f)), overwrite: true);
     }
 
     public void ImportFromUsb(string usbPath)
@@ -131,6 +129,13 @@ public class ConfigService
         if (!Directory.Exists(src))
             throw new DirectoryNotFoundException("Cartella CassaEventiAIConfig non trovata nella chiavetta.");
         foreach (var f in Directory.GetFiles(src, "*.json"))
-            File.Copy(f, Path.Combine(DataFolder, Path.GetFileName(f)), overwrite: true);
+            if (!IsCatalogFile(f))
+                File.Copy(f, Path.Combine(DataFolder, Path.GetFileName(f)), overwrite: true);
     }
+
+    private static bool IsCatalogFile(string path)
+        => Path.GetFileName(path).Equals("departments.json", StringComparison.OrdinalIgnoreCase)
+           || Path.GetFileName(path).Equals("products.json", StringComparison.OrdinalIgnoreCase)
+           || Path.GetFileName(path).Equals("catalogo.json", StringComparison.OrdinalIgnoreCase)
+           || Path.GetFileName(path).Equals("receipt_config.json", StringComparison.OrdinalIgnoreCase);
 }

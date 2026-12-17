@@ -14,7 +14,7 @@ public class EventService(ConfigService config)
     public void OpenEvent(string eventName, string dbPath)
     {
         _db?.Dispose();
-        _db = CassaDbContext.Create(dbPath);
+        _db = OpenDatabase(dbPath);
         App.CurrentSettings.ActiveEventName = eventName;
         App.CurrentSettings.ActiveDbPath = dbPath;
         config.SaveAppSettings(App.CurrentSettings);
@@ -68,6 +68,25 @@ public class EventService(ConfigService config)
             .ToList();
     }
 
+    public List<OpenEventInfo> GetOpenEvents()
+    {
+        var folder = config.GetEventsFolder();
+        if (!Directory.Exists(folder)) return [];
+
+        var activePath = App.CurrentSettings.ActiveDbPath;
+        return Directory.GetFiles(folder, "*.db")
+            .Where(path => string.IsNullOrEmpty(activePath)
+                           || !string.Equals(Path.GetFullPath(path), Path.GetFullPath(activePath), StringComparison.OrdinalIgnoreCase))
+            .Select(path => new OpenEventInfo
+            {
+                Name = Path.GetFileNameWithoutExtension(path).Replace("_", " "),
+                Path = path,
+                Date = File.GetLastWriteTime(path)
+            })
+            .OrderByDescending(ev => ev.Date)
+            .ToList();
+    }
+
     public void RestoreFromBackup(string backupPath)
     {
         var s = App.CurrentSettings;
@@ -75,7 +94,7 @@ public class EventService(ConfigService config)
             throw new InvalidOperationException("Nessun evento attivo.");
         _db?.Dispose(); _db = null;
         File.Copy(backupPath, s.ActiveDbPath!, overwrite: true);
-        _db = CassaDbContext.Create(s.ActiveDbPath!);
+        _db = OpenDatabase(s.ActiveDbPath!);
     }
 
     public void ReopenArchivedEvent(ArchivedEventInfo ev)
@@ -92,6 +111,9 @@ public class EventService(ConfigService config)
 
     private static string MakeSafeFileName(string name)
         => string.Concat(name.Split(Path.GetInvalidFileNameChars())).Replace(" ", "_").ToLower();
+
+    private CassaDbContext OpenDatabase(string path)
+        => CassaDbContext.Create(path, () => (config.LoadDepartments(), config.LoadProducts()), config.LoadLegacyReceiptConfig);
 
     public void Dispose() => _db?.Dispose();
 }

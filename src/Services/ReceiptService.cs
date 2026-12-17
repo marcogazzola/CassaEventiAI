@@ -6,7 +6,7 @@ namespace CassaEventiAI.Services;
 /// Composes the textual receipt structure for printing or preview.
 /// Actual ESC/POS byte sending is in PrintingService.
 /// </summary>
-public class ReceiptService(ConfigService config)
+public class ReceiptService(ReceiptConfigService config)
 {
     private const int ReceiptLineWidth = 27;
     private const int ReceiptBoldLineWidth = 20;
@@ -17,11 +17,11 @@ public class ReceiptService(ConfigService config)
     private const string SmallOn = "\x0E"; // marks line as 10pt (extra footer)
     private const string ReceiptDetaiRow = "\x1A\x50"; // marks line as 10pt (extra footer)
 
-    public ReceiptConfig GetConfig() => config.LoadReceiptConfig();
+    public ReceiptConfig GetConfig() => config.Load();
 
     public string BuildTextPreview(Sale sale, List<Department>? filterDepts = null, List<Department>? allDepartments = null)
     {
-        var cfg = config.LoadReceiptConfig();
+        var cfg = config.Load();
         var lines = new List<string>();
         const string CutMark = "\x1E"; // section separator – PrintingService converts this to a real cut
 

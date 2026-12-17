@@ -108,7 +108,7 @@ public partial class FrontOfficeViewModel : BaseViewModel
         Departments = new(depts);
         GroupedProducts = new(groups);
         AllProducts = new(products);
-        PaymentMethods = new(_config.LoadPaymentMethods().Where(p => p.IsActive));
+        PaymentMethods = new(_config.LoadPaymentMethods().Where(p => p.IsActive).OrderBy(p => p.SortOrder));
         SelectedPaymentMethod = PaymentMethods.FirstOrDefault(p => p.Key == selectedPaymentKey)
             ?? PaymentMethods.FirstOrDefault();
     }
