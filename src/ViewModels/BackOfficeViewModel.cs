@@ -17,6 +17,7 @@ public partial class BackOfficeViewModel : BaseViewModel
     private readonly PrintingService _printing;
     private readonly ProductService _productService;
     private readonly ReceiptConfigService _receiptConfig;
+    private readonly UpdateService _update;
 
     public DepartmentsViewModel Departments { get; }
     public ProductsViewModel Products { get; }
@@ -24,12 +25,12 @@ public partial class BackOfficeViewModel : BaseViewModel
 
     public BackOfficeViewModel(
         EventService events, ConfigService config, BackupService backup, AuthService auth,
-        UsbService usb, PrintingService printing, ProductService productService, ReceiptConfigService receiptConfig,
+        UsbService usb, PrintingService printing, ProductService productService, ReceiptConfigService receiptConfig, UpdateService update,
         DepartmentsViewModel departments, ProductsViewModel products,
         OperatorsViewModel operators)
     {
         _events = events; _config = config; _backup = backup; _auth = auth;
-        _usb = usb; _printing = printing; _productService = productService; _receiptConfig = receiptConfig;
+        _usb = usb; _printing = printing; _productService = productService; _receiptConfig = receiptConfig; _update = update;
         Departments = departments; Products = products;
         Operators = operators;
 
