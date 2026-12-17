@@ -219,7 +219,9 @@ La configurazione scontrino è salvata nel database dell'evento ed è inclusa ne
 7. Reportistica e/o export Excel.
 8. Backup automatici o manuali.
 
-## Pacchetti NuGet (versioni correnti)
+## Dipendenze NuGet (principali)
+
+Queste sono le dipendenze principali usate dal progetto al momento:
 
 | Package | Versione |
 |---|---|

@@ -206,6 +206,35 @@ public partial class BackOfficeViewModel : BaseViewModel
         StatusMessage = "Configurazione scontrino salvata.";
     }
 
+    [ObservableProperty] private ObservableCollection<ChangelogEntry> _changelog = [];
+    [ObservableProperty] private bool _isChangelogLoaded;
+    [ObservableProperty] private string _latestVersion = "unknown";
+
+    public async Task LoadChangelogAsync()
+    {
+        if (IsChangelogLoaded) return;
+        try
+        {
+            var (version, entries) = await _update.GetChangelogAsync();
+            LatestVersion = version;
+            Changelog = new(entries);
+        }
+        catch
+        {
+            LatestVersion = UpdateService.CurrentVersionString;
+            Changelog = new()
+            {
+                new ChangelogEntry
+                {
+                    Hash = string.Empty,
+                    Date = DateTime.Now,
+                    Message = "Il changelog sarà disponibile quando ci sarà connessione internet."
+                }
+            };
+        }
+        IsChangelogLoaded = true;
+    }
+
     // ── Printer test ──────────────────────────────────────────────────────
 
     [RelayCommand] private void TestPrint() { _printing.PrintTestPage(); StatusMessage = "Pagina di test inviata."; }
